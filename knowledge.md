@@ -270,6 +270,6 @@ Intereses profesionales generales: Tecnologías de viajes, Innovación empresari
 
 ## Contacto
 
-- Web personal: <https://pepbernat.es>
+- Web personal: <https://www.pepbernat.es>
 - LinkedIn: <https://www.linkedin.com/in/pepbernat4/>
 - Email: contactar a través de LinkedIn
