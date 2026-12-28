@@ -55,7 +55,9 @@ User message
 | `src/embeddings.js`   | Context module: `buildFullSystemPrompt` (default) and RAG via `buildContextualSystemPrompt` |
 | `config.json`         | System prompt template with `{{PROFILE_NAME}}` / `{{CONTEXT_INFO}}` placeholders |
 | `knowledge.md`        | Pep's professional profile — the knowledge base                                  |
-| `client/main.js`      | Chat UI, avatar animations, API calls                                            |
+| `client/index.html`   | Public page: indexable profile (static HTML + JSON-LD) with the chat in the hero |
+| `client/site.css`     | Styles for the public page only — `client/styles.css` belongs to the dashboard   |
+| `client/main.js`      | Chat UI, sticky nav state / scroll-spy, mobile "ask" bar                         |
 | `client/ai-engine.js` | Thin client for `POST /api/chat`                                                 |
 | `client/dashboard.html` | Admin dashboard (login, sessions, users) — escape all data with `esc()` before `innerHTML` |
 | `scripts/build.js`    | Asset pipeline: minify, hash, copy to `public/`                                  |
@@ -64,7 +66,7 @@ User message
 
 `client/` is source; `public/` is the built output (gitignored). The build script:
 1. Minifies `main.js` and `ai-engine.js` with Terser
-2. Minifies `styles.css` with clean-css
+2. Minifies `site.css` (public page) and `styles.css` (dashboard) with clean-css
 3. Renames all assets with MD5 content hashes
 4. Updates `index.html` references to hashed filenames
 

@@ -9,10 +9,14 @@ const CLIENT_DIR = path.join(__dirname, '../client');
 
 // Files to process
 const JS_FILES = ['main.js', 'ai-engine.js'];
-const CSS_FILES = ['styles.css'];
+// site.css: página pública (index.html) · styles.css: dashboard
+const CSS_FILES = ['site.css', 'styles.css'];
+// Se copian sin hash: sus URLs aparecen en metadatos (og:image, JSON-LD) o dentro del CSS (fonts/)
 const STATIC_ASSETS = [
-    'avatar.png', 'avatar.webp',
+    'avatar.png', 'avatar.webp', 'avatar-96.webp', 'avatar-192.webp',
+    'apple-touch-icon.png', 'og-image.jpg',
     'background.jpg', 'background.webp',
+    'fonts',
     'robots.txt', 'sitemap.xml'
 ];
 
