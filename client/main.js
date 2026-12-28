@@ -125,35 +125,8 @@ class ChatSystem {
         this.handleResponsiveSections();
     }
 
-    async initializeAI() {
+    initializeAI() {
         chatState.aiEngine = new AIEngine();
-        // Actualizar sugerencias de preguntas desde el backend
-        //await this.updateQuestionSuggestions();
-    }
-
-    async updateQuestionSuggestions() {
-        if (chatState.aiEngine) {
-            const suggestions = await chatState.aiEngine.getQuestionSuggestions();
-            const quickQuestionsContainer = document.querySelector('.quick-questions');
-            if (!quickQuestionsContainer) return;
-
-            // Limpiar sugerencias existentes
-            quickQuestionsContainer.innerHTML = '';
-
-            // Agregar nuevas sugerencias
-            (Array.isArray(suggestions) ? suggestions : []).slice(0, 6).forEach(question => {
-                const button = document.createElement('button');
-                button.className = 'quick-question';
-                button.textContent = question.replace('¿', '').replace('?', '');
-                button.dataset.question = question;
-                button.addEventListener('click', (e) => {
-                    this.sendQuickQuestion(question);
-                    VisualEffects.addGlowEffect(button);
-                    VisualEffects.createRippleEffect(button, e);
-                });
-                quickQuestionsContainer.appendChild(button);
-            });
-        }
     }
 
     initializeEventListeners() {
@@ -267,6 +240,8 @@ class ChatSystem {
         if (!elements.chatMessages) return;
         elements.chatMessages.innerHTML = '';
         chatState.messages = [];
+        // Nueva sesión en el servidor: sin esto el modelo seguiría recordando la conversación borrada
+        chatState.sessionId = null;
         this.addMessage(WELCOME_MESSAGE, 'assistant');
 
         if (announce) {

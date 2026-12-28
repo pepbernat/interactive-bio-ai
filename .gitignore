@@ -7,4 +7,5 @@ public/
 data/chat_database.sqlite
 *.log
 server.log
+src/.embeddings_cache.json
 .DS_Store

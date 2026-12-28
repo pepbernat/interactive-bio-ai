@@ -76,7 +76,7 @@ Protected panel to review conversations and statistics.
 
 ### Prerequisites
 
-- Node.js v20+
+- Node.js v22 (see `.nvmrc`)
 - OpenAI API Key (in `.env`)
 
 ### Local Execution
@@ -88,12 +88,16 @@ Protected panel to review conversations and statistics.
     ```
 
 2. **Environment Setup**:
-    Create an `.env` file based on the example or ensure you have:
+    Copy `.env.example` to `.env` and fill in at least:
 
     ```env
     OPENAI_API_KEY=sk-...
-    JWT_SECRET=your_secret
+    JWT_SECRET=<long random string>
     ```
+
+    Generate a secret with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
+    If `JWT_SECRET` is missing the server falls back to a random per-boot secret, so dashboard
+    sessions are dropped on every restart.
 
 3. **Build the frontend**:
 
@@ -122,8 +126,21 @@ Protected panel to review conversations and statistics.
 2. **Run container**:
 
     ```bash
-    docker run -p 3000:3000 --env-file .env interactive-bio-ai
+    docker run -p 3000:3000 --env-file .env -v bio-data:/usr/src/app/data interactive-bio-ai
     ```
+
+    The image sets `NODE_ENV=production`, which marks the session cookie as `Secure`: serve it over HTTPS
+    (or set `COOKIE_SECURE=false` for plain-HTTP testing). Behind a reverse proxy set `TRUST_PROXY=1`
+    so rate limiting uses the visitor's real IP.
+
+## 🔒 Security
+
+- **Admin setup**: the first user registered at `/dashboard` becomes admin; public registration is closed afterwards. Further users are created by an admin from the dashboard.
+- **Sessions**: JWT in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production), valid for 12 hours.
+- **Public chat limits**: per-IP rate limit, maximum message length and a cap on stored/sent history per conversation — all configurable (see `.env.example`).
+- **CORS**: closed by default (the frontend is same-origin); open specific origins with `CORS_ORIGIN`.
+- **Admin reset**: `node scripts/reset-admin.js [password]` — without a password a random one is generated and printed once.
+- **Not yet enabled**: Content-Security-Policy (requires moving the inline scripts/styles out of the HTML).
 
 ## 📂 Project Structure
 
