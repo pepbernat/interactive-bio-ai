@@ -269,6 +269,22 @@ h2 {
     display: none;
 }
 
+/* A 320 px la marca y los tres enlaces no caben con las separaciones normales */
+@media (max-width: 359px) {
+    .nav-inner {
+        gap: 8px;
+    }
+
+    .brand {
+        font-size: 18px;
+    }
+
+    .nav-links {
+        gap: 10px;
+        font-size: 13px;
+    }
+}
+
 /* ---------- Cabecera ---------- */
 
 .hero {
