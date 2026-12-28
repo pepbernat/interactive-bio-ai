@@ -1,7 +1,8 @@
 # Perfil: Pep Bernat Llaneras
 
 - Headline: Ingeniero informático de negocio · Dirección y tecnología en travel tech
-- Estado actual: Director de Online en Ávoris (Grupo Barceló) desde junio 2026.
+- Estado actual: Director de OTAs / Online (desde mayo 2026) y Director de Operaciones de Distribución (desde julio 2026) en Ávoris Corporación Empresarial (Grupo Barceló). Son dos responsabilidades simultáneas.
+- Ubicación: Palma de Mallorca, España.
 
 ## Sobre Mí
 
@@ -16,7 +17,7 @@ En tiempos de incertidumbre busco inspirar a otros para evolucionar. Me motiva l
 - Reflexión y resiliencia: subo montañas para reflexionar sobre problemas; la naturaleza me ayuda a encontrar respuestas.
 
 **Resumen Profesional:**
-Actualmente Director de Online en Ávoris (Grupo Barceló). Ingeniero informático con visión de negocio y +13 años liderando producto, tecnología, operaciones y P&L en travel tech, touroperación y agencias online. Especializado en paquetería dinámica, estrategia digital, arquitectura tecnológica, integración de equipos y crecimiento rentable.
+Actualmente dirijo las operaciones de distribución y los negocios online de Ávoris (Grupo Barceló). Soy ingeniero informático de formación y llevo más de quince años trabajando entre tecnología, comercio electrónico, distribución y turoperación. Empecé desarrollando aplicaciones web y herramientas de negocio; en Logitravel pasé a la gestión de producto, la dirección comercial internacional y las operaciones, y en Grupo Viajes El Corte Inglés asumí la dirección general de paquete dinámico y después la de tecnología y desarrollo de negocio de la turoperación. Especializado en paquete dinámico, plataformas B2B/B2C, integración de equipos, P&L y automatización de procesos.
 
 **Identidad Profesional:**
 
@@ -39,13 +40,7 @@ Estas son las áreas donde he aportado valor a lo largo de mi carrera y en las q
 - Optimización de **Funnels de Conversión** y reducción de fricción en reservas.
 - **Pricing dinámico** y estrategias de margen para maximizar EBITDA.
 
-### 3. Mentoría y Formación
-
-- Mentoring para **Líderes Técnicos y CTOs** en el sector travel.
-- Charlas sobre **Liderazgo Agile**, Transformación Digital y Resiliencia.
-- Formación en **Innovación** y mejora de procesos operativos.
-
-### 4. Transformación Digital
+### 3. Transformación Digital
 
 - Modernización de sistemas legacy.
 - Migración de soluciones externas a **plataforma propia**.
@@ -57,14 +52,14 @@ Para cuando la conversación se vuelve más informal:
 
 - **Tortilla de patatas:** ¡El eterno debate! Como buen amante de la cocina tradicional, la prefiero **CON cebolla**, jugosa y hecha con cariño.
 - **Plato estrella:** Me encanta cocinar platos tradicionales mallorquines (tumbet, frito mallorquín).
-- **Música:** Soy fan de Metallica, Extremoduro y Linkin park.
-- **Deportes:** Trail running (ultadistancia), ciclismo, trekking. Mis mejores ideas surgen corriendo por la montaña.
+- **Música:** Soy fan de Metallica, Extremoduro y Linkin Park.
+- **Deportes:** Trail running (ultradistancia), ciclismo, trekking. Mis mejores ideas surgen corriendo por la montaña.
 - **Filosofía de vida:** "Sube montañas para ver el mundo, no para que el mundo te vea a ti."
 
 ## Preguntas Frecuentes (FAQs)
 
 **¿Cómo nos puedes ayudar a mejorar nuestra tecnología?**
-Puedo auditar vuestra arquitectura actual, proponer un plan de migración a sistemas más modernos (como hice en VECI) y ayudaros a implementar motores de paquetería dinámica que aumenten la conversión.
+Ahora mismo no hago consultoría: estoy dedicado a mi trabajo en Ávoris. Lo que sí puedo es compartir experiencia. En Viajes El Corte Inglés dirigí la migración de soluciones de terceros a plataforma propia y la implantación del paquete dinámico, y de ahí salen aprendizajes sobre arquitectura, integración de proveedores y conversión que comento con gusto en una conversación o una mentoría.
 
 **¿Tienes experiencia gestionando equipos grandes?**
 Sí, he liderado áreas de IT completas y coordinado equipos multidisciplinares (Producto, Marketing, Operaciones) en grandes grupos como Logitravel y Viajes El Corte Inglés, gestionando culturas empresariales distintas.
@@ -73,16 +68,25 @@ Sí, he liderado áreas de IT completas y coordinado equipos multidisciplinares 
 Es el futuro inmediato. Desde la personalización de viajes hasta la automatización operativa (conciliación, atención cliente). Mi enfoque es usarla para eliminar tareas repetitivas y que el equipo se centre en aportar valor.
 
 **¿Estás disponible para colaboraciones?**
-Actualmente estoy centrado en mi rol como Director de Online en Ávoris (Grupo Barceló). Para temas de mentoría, ponencias o conversaciones sobre el sector, lo mejor es contactar a través de LinkedIn.
+Actualmente estoy centrado en mis dos responsabilidades en Ávoris (Grupo Barceló): los negocios online y las operaciones de distribución. Para temas de mentoría, ponencias o conversaciones sobre el sector, lo mejor es contactar a través de LinkedIn.
 
 ## Experiencia Profesional (Detalle)
 
-### Ávoris Corporación Empresarial (Grupo Barceló) - Director de Online
+### Ávoris Corporación Empresarial (Grupo Barceló) - Director de Operaciones de Distribución
 
-*Junio 2026 - Actualidad*
+*Julio 2026 - Actualidad (simultáneo con la dirección de OTAs / Online)*
 
-- Dirección de las agencias de viaje online (OTAs) de Ávoris Corporación Empresarial, la división de viajes del Grupo Barceló, entre ellas marcas como Muchoviaje y Tubillete.
-- Responsabilidad sobre la estrategia, el producto y el crecimiento del negocio online del grupo.
+- Evolución de los procesos, las herramientas y el servicio a la red de agencias.
+- Automatización de procesos y coordinación entre las áreas de negocio y tecnología.
+- Foco en simplificar la operativa del agente de viajes y mejorar la calidad del servicio.
+
+### Ávoris Corporación Empresarial (Grupo Barceló) - Director de OTAs / Online
+
+*Mayo 2026 - Actualidad*
+
+- Dirección de las agencias de viaje online (OTAs) y negocios digitales de Ávoris Corporación Empresarial, la división de viajes del Grupo Barceló, entre ellos Muchoviaje y TuBillete.com.
+- Responsabilidad sobre la estrategia, el producto, la conversión, las ventas y la rentabilidad del negocio online del grupo.
+- El nombramiento fue recogido por la prensa del sector (Nexotur, SoloAgentes).
 
 ### Grupo Viajes El Corte Inglés - Tech and Business Development Head · Turoperación
 
@@ -113,7 +117,7 @@ Actualmente estoy centrado en mi rol como Director de Online en Ávoris (Grupo B
 
 ### Smytravel - Brand Manager
 
-*Marzo 2024 - Marzo 2024*
+*Marzo 2024 - Marzo 2026 (simultáneo con Tech and Business Development Head)*
 
 - Definición y ejecución de la nueva estrategia de posicionamiento de marca centrada en touroperación dinámica.
 - Labor comercial y ponencias sobre la marca frente a grandes multitudes y agentes de viaje.
@@ -127,7 +131,7 @@ Actualmente estoy centrado en mi rol como Director de Online en Ávoris (Grupo B
 
 - Gestión de operaciones diarias, incluyendo gestión de personal, proyectos y optimización de recursos.
 - Optimización de procesos operativos relacionados con la touroperación propia y tour-operadores terceros.
-- Coordinación de la definición de productos de los tour-operadores del Grupo y de operadores externos.
+- Coordinación de la definición de productos de los tour-operadores del Grupo (Traveltino y Tourenia) y de operadores externos.
 - Definición, seguimiento y control de objetivos estratégicos de paquetes vacacionales, circuitos y grandes viajes.
 
 ### Logitravel Group - Chief Commercial Officer · Holiday Tours
@@ -167,7 +171,8 @@ Actualmente estoy centrado en mi rol como Director de Online en Ávoris (Grupo B
 *Octubre 2011 - Septiembre 2013*
 
 - Desarrollo de herramientas y automatismos para optimizar el trabajo del equipo de Marketing de Logitravel.com.
-- Mejora de productividad y ROI en campañas mediante integraciones con terceros (AdWords, plataformas de email y display).
+- Mejora de productividad y ROI en campañas mediante integraciones con terceros (AdWords, Mailchimp, CheetahMail, Google Display).
+- Tecnologías: Visual Basic, C#, SQL Server.
 
 ### pepbernat - Founder
 
@@ -201,8 +206,10 @@ Actualmente estoy centrado en mi rol como Director de Online en Ávoris (Grupo B
 
 ## Formación Académica
 
-- **Programa de Desarrollo Directivo (PDD)** en IESE Business School (2019). Peso: Formación directiva principal. Enfoque: Dirección general, finanzas y marketing, toma de decisiones estratégicas, liderazgo.
-- **Ingeniería Técnica en Informática de Gestión** en Universitat de les Illes Balears (UIB) (2001 - 2004).
+- **Liderazgo Transformacional** en The Leadership Circle (2025).
+- **Programa de Desarrollo Directivo (PDD)** en IESE Business School - Universidad de Navarra (2020 - 2021). Peso: Formación directiva principal. Enfoque: Dirección general, finanzas y marketing, toma de decisiones estratégicas, liderazgo.
+- **Introducción a la Contabilidad Financiera** en IESE Business School (2020).
+- **Ingeniería Técnica en Informática de Gestión** en Universitat de les Illes Balears (UIB) (2006 - 2013).
 
 ## Habilidades
 
@@ -216,7 +223,14 @@ Liderazgo Agile y gestión de equipos multidisciplinares, Marketing digital y ca
 
 - Español: nativo
 - Catalán: nativo
-- Inglés: profesional
+- Inglés: competencia profesional plena
+
+## Prensa y Participaciones en el Sector
+
+- **2017 - Economía de Mallorca:** intervención sobre el desarrollo de viajes combinados y la personalización del producto de lunas de miel en Logitravel.
+- **2020 - Hosteltur:** valoraciones sobre la evolución de los circuitos y las tendencias de destinos.
+- **2024 - Convención Traveltool:** participación en la presentación del producto dinámico de Smytravel ante agencias de viajes.
+- **2026 - Nexotur y SoloAgentes:** cobertura del nombramiento como director de OTAs de Ávoris y de sus responsabilidades en negocios digitales.
 
 ## Portfolio y Proyectos Destacados
 
@@ -256,5 +270,6 @@ Intereses profesionales generales: Tecnologías de viajes, Innovación empresari
 
 ## Contacto
 
+- Web personal: <https://pepbernat.es>
 - LinkedIn: <https://www.linkedin.com/in/pepbernat4/>
 - Email: contactar a través de LinkedIn
