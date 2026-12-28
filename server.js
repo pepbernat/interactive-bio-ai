@@ -2,9 +2,11 @@ require('dotenv').config();
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const cors = require('cors');
 const compression = require('compression');
 const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
 const db = require('./src/db');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -16,21 +18,85 @@ const { generateKnowledgeEmbeddings, buildContextualSystemPrompt, buildFullSyste
 const EMBEDDINGS_THRESHOLD_CHARS = 100_000;
 let USE_EMBEDDINGS = false; // se decide en initServer() tras leer el fichero
 
-const app = express();
-app.use(compression()); // Enable Gzip/Brotli compression
-app.use(helmet({
-    contentSecurityPolicy: false, // Disable CSP for now to avoid breaking inline scripts/styles if any remain, or configure it properly later
-    crossOriginEmbedderPolicy: false
-}));
-app.use(cors());
-app.use(express.json());
-app.use(cookieParser());
-
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5.4-nano';
-const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret_key_change_in_prod';
+
+function intFromEnv(name, fallback) {
+    const value = parseInt(process.env[name], 10);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+// Límites del chat público (protegen el coste de la API de OpenAI)
+const MAX_MESSAGE_CHARS = intFromEnv('MAX_MESSAGE_CHARS', 1000);
+const MAX_HISTORY_MESSAGES = intFromEnv('MAX_HISTORY_MESSAGES', 20); // mensajes previos enviados al modelo
+const MAX_SESSION_MESSAGES = intFromEnv('MAX_SESSION_MESSAGES', 200); // mensajes guardados por sesión
+const CHAT_RATE_LIMIT_PER_MINUTE = intFromEnv('CHAT_RATE_LIMIT_PER_MINUTE', 30);
+
+// El secreto JWT nunca debe tener un valor conocido. Si no está configurado se genera
+// uno aleatorio en cada arranque: seguro, pero las sesiones del dashboard caducan al reiniciar.
+const KNOWN_INSECURE_SECRETS = new Set(['dev_secret_key_change_in_prod', 'your_secret']);
+let JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || KNOWN_INSECURE_SECRETS.has(JWT_SECRET)) {
+    JWT_SECRET = crypto.randomBytes(48).toString('hex');
+    console.warn('⚠ JWT_SECRET no configurado (o con un valor de ejemplo). Se usa un secreto aleatorio temporal: las sesiones del dashboard se cerrarán en cada reinicio. Define JWT_SECRET en el entorno.');
+}
+const JWT_OPTIONS = { algorithms: ['HS256'] };
+const TOKEN_TTL_HOURS = 12;
+
+// Cookie de sesión: Secure en producción (se puede forzar con COOKIE_SECURE=true|false)
+const COOKIE_SECURE = process.env.COOKIE_SECURE
+    ? process.env.COOKIE_SECURE === 'true'
+    : IS_PRODUCTION;
+const COOKIE_BASE_OPTIONS = { httpOnly: true, sameSite: 'strict', secure: COOKIE_SECURE, path: '/' };
+const COOKIE_OPTIONS = { ...COOKIE_BASE_OPTIONS, maxAge: TOKEN_TTL_HOURS * 60 * 60 * 1000 };
+
+const app = express();
+
+// Detrás de un proxy inverso (nginx, Traefik, Cloudflare...) define TRUST_PROXY (p. ej. "1")
+// para que el límite de peticiones se aplique por IP real del visitante.
+if (process.env.TRUST_PROXY) {
+    const raw = process.env.TRUST_PROXY;
+    app.set('trust proxy', /^\d+$/.test(raw) ? parseInt(raw, 10) : (raw === 'true' ? true : raw));
+}
+
+app.use(compression()); // Enable Gzip/Brotli compression
+app.use(helmet({
+    contentSecurityPolicy: false, // Pendiente: requiere sacar los scripts/estilos inline de index.html y dashboard.html
+    crossOriginEmbedderPolicy: false
+}));
+
+// El frontend se sirve desde el mismo origen, así que CORS queda cerrado por defecto.
+// Para permitir otros orígenes: CORS_ORIGIN=https://uno.com,https://dos.com
+if (process.env.CORS_ORIGIN) {
+    const origins = process.env.CORS_ORIGIN.split(',').map(o => o.trim()).filter(Boolean);
+    app.use(cors({ origin: origins }));
+}
+
+app.use(express.json({ limit: '20kb' }));
+app.use(cookieParser());
+
+// Envuelve handlers async para que cualquier excepción llegue al middleware de errores
+// en lugar de tumbar el proceso (Express 4 no captura promesas rechazadas).
+const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+const chatLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: CHAT_RATE_LIMIT_PER_MINUTE,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demasiadas peticiones. Espera un momento y vuelve a intentarlo.' }
+});
+
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demasiados intentos. Vuelve a probar en unos minutos.' }
+});
 
 const knowledgePath = path.join(__dirname, 'knowledge.md');
 let knowledgeText = '';
@@ -55,53 +121,18 @@ function extractProfileBasic(markdownText) {
     };
 }
 
-// Helper para extraer info básica del perfil desde Markdown (para fallback)
-
 function serializeMessagesForModel(messages = []) {
-    return messages.map(msg => ({ role: msg.role, content: msg.content }));
+    return messages
+        .filter(msg => msg && typeof msg.content === 'string' && msg.content.length > 0)
+        .map(msg => ({ role: msg.role, content: msg.content }));
 }
 
-function hasUserProvidedContact(messages = [], latestUserMessage = null) {
-    const userMessages = [...messages, latestUserMessage]
-        .filter(msg => msg && msg.role === 'user' && typeof msg.content === 'string')
-        .map(msg => msg.content);
+const SESSION_ID_REGEX = /^[A-Za-z0-9_-]{8,100}$/;
 
-    const emailRegex = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-    const phoneRegex = /\b(?:\+\d{1,3}\s*)?(?:\d[\s.-]?){8,}\d\b/;
-    const linkedinRegex = /linkedin\.com\/[a-z]{2,3}\/[\w-]+|linkedin\.com\/in\/[\w-]+/i;
-    const nameRegex = /\b(mi nombre es|me llamo)\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ.-]+/i;
-    const contactKeyword = /(puedes escribirme|contáctame|te dejo mi|mi correo|mi email|mi whatsapp|mi teléfono|mi movil|mi móvil)/i;
-
-    return userMessages.some(text =>
-        emailRegex.test(text) ||
-        phoneRegex.test(text) ||
-        linkedinRegex.test(text) ||
-        nameRegex.test(text) ||
-        contactKeyword.test(text)
-    );
+function resolveSessionId(candidate) {
+    if (typeof candidate === 'string' && SESSION_ID_REGEX.test(candidate)) return candidate;
+    return `session_${crypto.randomUUID()}`;
 }
-
-function ensureCallToAction(reply, hasContactInfo = false) {
-    const contactFallback = '¿Me dejas tu nombre y cómo contactarte (email o LinkedIn)? Si lo prefieres, cuéntame otra duda ahora y te respondo al momento.';
-    const questionFallback = 'Dime qué duda o detalle concreto quieres que cubra ahora y seguimos.';
-    const fallback = hasContactInfo ? questionFallback : contactFallback;
-    if (!reply || typeof reply !== 'string') return fallback;
-
-    const normalized = reply.toLowerCase();
-    const hasContactCue = /(nombre|contacto|contactar|correo|email|linkedin|whatsapp)/.test(normalized);
-    const hasQuestionCue = /(pregunta|duda|querías saber algo más|que mas necesitas|que más necesitas|en qué más)/.test(normalized);
-
-    if (hasContactInfo && hasContactCue) {
-        // Evitar insistir si ya dio sus datos; prioriza abrir siguiente duda
-        return `${reply.trim()}\n\n${questionFallback}`;
-    }
-
-    if (hasContactCue || hasQuestionCue) return reply;
-    return `${reply.trim()}\n\n${fallback}`;
-}
-
-// Funciones de persistencia eliminadas a favor de SQLite
-
 
 // Determinar ruta de estáticos (public o client)
 const publicPath = path.join(__dirname, 'public');
@@ -110,41 +141,49 @@ const usePublic = fs.existsSync(publicPath);
 const staticPath = usePublic ? publicPath : clientPath;
 console.log(`✓ Sirviendo estáticos desde: ${usePublic ? 'public (Build)' : 'client (Dev)'}`);
 
+const NO_CACHE_HTML = 'no-cache, no-store, must-revalidate';
+
 app.get('/', (req, res) => {
+    res.setHeader('Cache-Control', NO_CACHE_HTML);
     res.sendFile(path.join(staticPath, 'index.html'));
 });
 
-app.post('/api/chat', async (req, res) => {
-    const { message, sessionId } = req.body || {};
-    if (!message || typeof message !== 'string') {
+app.post('/api/chat', chatLimiter, asyncHandler(async (req, res) => {
+    const { message: rawMessage, sessionId } = req.body || {};
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    if (!message) {
         return res.status(400).json({ error: 'Se requiere campo `message` en el body.' });
+    }
+    if (message.length > MAX_MESSAGE_CHARS) {
+        return res.status(400).json({ error: `El mensaje supera el máximo de ${MAX_MESSAGE_CHARS} caracteres.` });
     }
 
     if (!OPENAI_API_KEY) {
         return res.status(503).json({ error: 'OPENAI_API_KEY no configurada en el servidor.' });
     }
 
-    // Generar o usar sessionId existente
-    const sid = sessionId || `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const sid = resolveSessionId(sessionId);
 
+    // Recuperar historial desde SQLite
+    const fullHistory = await db.getMessages(sid);
+    if (fullHistory.length >= MAX_SESSION_MESSAGES) {
+        return res.status(429).json({ error: 'Esta conversación ha alcanzado su límite. Limpia el chat para empezar una nueva.' });
+    }
+    const history = fullHistory.slice(-MAX_HISTORY_MESSAGES);
+
+    let systemPrompt;
     try {
-        // Recuperar historial desde SQLite
-        const history = await db.getMessages(sid);
-        const userHasSharedContact = hasUserProvidedContact(history, { role: 'user', content: message });
-
-        let systemPrompt;
-        try {
-            if (!knowledgeText) throw new Error('Knowledge base vacía');
-            systemPrompt = USE_EMBEDDINGS
-                ? await buildContextualSystemPrompt(knowledgeText, message)
-                : buildFullSystemPrompt(knowledgeText);
-        } catch (err) {
-            console.warn('Error construyendo system prompt, usando prompt estándar:', err.message);
-            // Fallback al prompt estándar
-            const profile = extractProfileBasic(knowledgeText);
-            const profileName = profile.name;
-            const profileTitle = profile.title;
-            systemPrompt = `Eres un asistente conversacional en español.
+        if (!knowledgeText) throw new Error('Knowledge base vacía');
+        systemPrompt = USE_EMBEDDINGS
+            ? await buildContextualSystemPrompt(knowledgeText, message)
+            : buildFullSystemPrompt(knowledgeText);
+    } catch (err) {
+        console.warn('Error construyendo system prompt, usando prompt estándar:', err.message);
+        // Fallback al prompt estándar
+        const profile = extractProfileBasic(knowledgeText);
+        const profileName = profile.name;
+        const profileTitle = profile.title;
+        systemPrompt = `Eres un asistente conversacional en español.
 INSTRUCCIONES:
 - Informa que hay un problema temporal para acceder al perfil de ${profileName}${profileTitle ? `, ${profileTitle}` : ''}.
 - Responde con cortesía y concisión.
@@ -153,68 +192,94 @@ INSTRUCCIONES:
 - Cierra cada respuesta pidiendo su nombre y un medio de contacto (email o LinkedIn) o, si no quiere aún, invitando a que lance otra pregunta concreta.
 - Si ya compartió sus datos de contacto, no los vuelvas a pedir; céntrate en resolver su duda o en la siguiente pregunta que deba responderte.
 - No inventes datos.`;
-        }
-
-        // Construir messages incluyendo historial (history son {role, content, timestamp})
-        const messages = [
-            { role: 'system', content: systemPrompt },
-            ...serializeMessagesForModel(history),
-            { role: 'user', content: message }
-        ];
-
-        const payload = {
-            model: OPENAI_MODEL,
-            messages: messages,
-            max_completion_tokens: parseInt(process.env.MAX_TOKENS || '2000', 10),
-            temperature: parseFloat(process.env.TEMPERATURE || '0')
-        };
-
-        const response = await fetch('https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${OPENAI_API_KEY}`
-            },
-            body: JSON.stringify(payload)
-        });
-
-        if (!response.ok) {
-            const t = await response.text();
-            console.error('OpenAI API error:', response.status, t);
-            return res.status(502).json({ error: 'Error desde la API de OpenAI', details: t });
-        }
-
-        const data = await response.json();
-        const modelReply = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content
-            ? data.choices[0].message.content.trim()
-            : null;
-
-        // ensureCallToAction logic (can be uncommented if needed)
-        const reply = modelReply; // ensureCallToAction(modelReply, userHasSharedContact);
-
-        // Guardar mensajes en SQLite
-        await db.addMessage(sid, 'user', message);
-        await db.addMessage(sid, 'assistant', reply);
-
-        return res.json({ reply, sessionId: sid });
-    } catch (error) {
-        console.error('Error al procesar chat:', error);
-        return res.status(500).json({ error: 'Error interno del servidor' });
     }
-});
+
+    // Construir messages incluyendo historial (history son {role, content, timestamp})
+    const messages = [
+        { role: 'system', content: systemPrompt },
+        ...serializeMessagesForModel(history),
+        { role: 'user', content: message }
+    ];
+
+    const payload = {
+        model: OPENAI_MODEL,
+        messages: messages,
+        max_completion_tokens: parseInt(process.env.MAX_TOKENS || '2000', 10),
+        temperature: parseFloat(process.env.TEMPERATURE || '0')
+    };
+
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${OPENAI_API_KEY}`
+        },
+        body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+        // El detalle se queda en el log del servidor; no se expone al visitante.
+        const detail = await response.text();
+        console.error('OpenAI API error:', response.status, detail);
+        return res.status(502).json({ error: 'Error desde la API de OpenAI' });
+    }
+
+    const data = await response.json();
+    const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    const reply = typeof content === 'string' ? content.trim() : '';
+
+    if (!reply) {
+        console.error('OpenAI devolvió una respuesta vacía. finish_reason:', data.choices && data.choices[0] && data.choices[0].finish_reason);
+        return res.status(502).json({ error: 'El modelo no devolvió respuesta. Inténtalo de nuevo.' });
+    }
+
+    // Guardar mensajes en SQLite
+    await db.addMessage(sid, 'user', message);
+    await db.addMessage(sid, 'assistant', reply);
+
+    return res.json({ reply, sessionId: sid });
+}));
 
 
 // --- AUTENTICACIÓN Y SEGURIDAD ---
 
-const requireAuth = (req, res, next) => {
-    const token = req.cookies.token;
-    if (!token) return res.status(401).json({ error: 'No autorizado' });
+function verifyToken(token) {
+    if (!token || typeof token !== 'string') return null;
+    try {
+        return jwt.verify(token, JWT_SECRET, JWT_OPTIONS);
+    } catch (err) {
+        return null;
+    }
+}
 
-    jwt.verify(token, JWT_SECRET, (err, decoded) => {
-        if (err) return res.status(401).json({ error: 'Token inválido' });
-        req.user = decoded;
-        next();
-    });
+function issueSessionCookie(res, user) {
+    const token = jwt.sign({ username: user.username, role: user.role }, JWT_SECRET, { expiresIn: `${TOKEN_TTL_HOURS}h` });
+    res.cookie('token', token, COOKIE_OPTIONS);
+}
+
+const USERNAME_REGEX = /^[A-Za-z0-9._-]{3,50}$/;
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72; // bcrypt ignora lo que pase de 72 bytes
+const VALID_ROLES = ['admin', 'readonly'];
+
+function validateCredentials(username, password) {
+    if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+        return 'Faltan datos';
+    }
+    if (!USERNAME_REGEX.test(username)) {
+        return 'Usuario no válido: usa de 3 a 50 letras, números, punto, guion o guion bajo.';
+    }
+    if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+        return `La contraseña debe tener entre ${MIN_PASSWORD_LENGTH} y ${MAX_PASSWORD_LENGTH} caracteres.`;
+    }
+    return null;
+}
+
+const requireAuth = (req, res, next) => {
+    const decoded = verifyToken(req.cookies.token);
+    if (!decoded) return res.status(401).json({ error: 'No autorizado' });
+    req.user = decoded;
+    next();
 };
 
 const requireAdmin = (req, res, next) => {
@@ -224,165 +289,114 @@ const requireAdmin = (req, res, next) => {
     next();
 };
 
-app.get('/api/auth/status', async (req, res) => {
+app.get('/api/auth/status', asyncHandler(async (req, res) => {
     const hasUsers = await db.hasUsers();
-    let isLoggedIn = false;
-    let user = null;
-
-    if (req.cookies.token) {
-        try {
-            user = jwt.verify(req.cookies.token, JWT_SECRET);
-            isLoggedIn = true;
-        } catch (e) { /* Token inválido, ignorar */ }
-    }
+    const user = verifyToken(req.cookies.token);
 
     res.json({
         setupNeeded: !hasUsers,
-        isLoggedIn,
+        isLoggedIn: !!user,
         user: user ? { username: user.username, role: user.role } : null
     });
-});
+}));
 
-app.post('/api/auth/register', async (req, res) => {
-    const { username, password } = req.body;
-    if (!username || !password) return res.status(400).json({ error: 'Faltan datos' });
+// Registro público: solo para crear el primer usuario (admin). Después, los usuarios
+// se crean desde el dashboard con POST /api/users (requiere admin).
+app.post('/api/auth/register', authLimiter, asyncHandler(async (req, res) => {
+    const { username, password } = req.body || {};
 
-    const hasUsers = await db.hasUsers();
-    if (hasUsers && (!req.cookies.token || !jwt.verify(req.cookies.token, JWT_SECRET).role === 'admin')) {
-        // Si ya hay usuarios, solo un admin autenticado debería poder crear más (pero para el setup inicial permitimos solo si 0 users)
-        // La lógica aquí debe ser: Permitir público SOLO si count=0.
-        // Si count>0, rechazar (el admin usará /api/users para crear).
+    if (await db.hasUsers()) {
         return res.status(403).json({ error: 'El registro público está cerrado.' });
     }
 
-    try {
-        const hash = await bcrypt.hash(password, 10);
-        // db.createUser maneja que el primero sea admin
-        const newUser = await db.createUser(username, hash);
+    const validationError = validateCredentials(username, password);
+    if (validationError) return res.status(400).json({ error: validationError });
 
-        // Auto login si es el primer usuario (setup)
-        if (!hasUsers) {
-            const token = jwt.sign({ username: newUser.username, role: newUser.role }, JWT_SECRET, { expiresIn: '12h' });
-            res.cookie('token', token, { httpOnly: true, secure: false }); // secure false para dev/http
-        }
+    const hash = await bcrypt.hash(password, 10);
+    // db.createUser hace admin al primer usuario
+    const newUser = await db.createUser(username, hash);
+    issueSessionCookie(res, newUser);
+    res.json({ success: true, user: newUser });
+}));
 
-        res.json({ success: true, user: newUser });
-    } catch (err) {
-        if (err.message.includes('UNIQUE')) return res.status(409).json({ error: 'Usuario ya existe' });
-        res.status(500).json({ error: 'Error al registrar' });
+app.post('/api/auth/login', authLimiter, asyncHandler(async (req, res) => {
+    const { username, password } = req.body || {};
+    if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+        return res.status(400).json({ error: 'Faltan datos' });
     }
-});
 
-app.post('/api/auth/login', async (req, res) => {
-    const { username, password } = req.body;
     const user = await db.getUser(username);
-
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
         return res.status(401).json({ error: 'Credenciales incorrectas' });
     }
 
-    const token = jwt.sign({ username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
-    res.cookie('token', token, { httpOnly: true, secure: false });
+    issueSessionCookie(res, user);
     res.json({ success: true, user: { username: user.username, role: user.role } });
-});
+}));
 
 app.post('/api/auth/logout', (req, res) => {
-    res.clearCookie('token');
+    res.clearCookie('token', COOKIE_BASE_OPTIONS);
     res.json({ success: true });
 });
 
 // --- API USER MANAGEMENT (ADMIN) ---
 
-app.get('/api/users', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/users', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
     const users = await db.listUsers();
     res.json({ users });
-});
+}));
 
-app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
-    const { username, password, role } = req.body;
-    if (!username || !password) return res.status(400).json({ error: 'Faltan datos' });
+app.post('/api/users', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+    const { username, password, role } = req.body || {};
+
+    const validationError = validateCredentials(username, password);
+    if (validationError) return res.status(400).json({ error: validationError });
+
+    const finalRole = role || 'readonly';
+    if (!VALID_ROLES.includes(finalRole)) return res.status(400).json({ error: 'Rol no válido' });
 
     try {
         const hash = await bcrypt.hash(password, 10);
-        await db.createUser(username, hash, role || 'readonly');
+        await db.createUser(username, hash, finalRole);
         res.json({ success: true });
     } catch (err) {
-        if (err.message.includes('UNIQUE')) return res.status(409).json({ error: 'Usuario ya existe' });
-        res.status(500).json({ error: 'Error al crear usuario' });
+        if (err && err.message && err.message.includes('UNIQUE')) {
+            return res.status(409).json({ error: 'Usuario ya existe' });
+        }
+        throw err;
     }
-});
+}));
 
-app.delete('/api/users/:username', requireAuth, requireAdmin, async (req, res) => {
+app.delete('/api/users/:username', requireAuth, requireAdmin, asyncHandler(async (req, res) => {
     if (req.params.username === req.user.username) return res.status(400).json({ error: 'No puedes borrarte a ti mismo' });
     await db.deleteUser(req.params.username);
     res.json({ success: true });
-});
-
-
-// Endpoint para sugerencias de preguntas (usado por el frontend)
-//  - Devuelve las preguntas más importantes fijas al inicio
-//  - Añade hasta 3 sugerencias adicionales seleccionadas aleatoriamente según el contenido de `knowledge`
-app.get('/api/suggestions', (req, res) => {
-    try {
-        // Preguntas fijas (las más importantes)
-        const fixed = [
-            'Hazme un resumen de tu experiencia profesional en travel tech y touroperación.',
-            '¿Cómo contacto contigo?'
-        ];
-
-        // Lista de candidatos siempre disponibles (se añadirán aleatoriamente)
-        const candidates = [
-            '¿Cuáles son tus logros más relevantes liderando producto, tecnología y negocio?',
-            'Explícame qué te aportó el PDD de IESE y cómo aplicas esa formación en tu día a día.',
-            '¿En qué empresas has trabajado?',
-            '¿Cuáles son tus habilidades clave para liderar proyectos de travel tech?',
-            '¿Cómo ha evolucionado tu carrera hasta llegar a tu puesto actual?',
-            '¿Qué tipo de consultoría y servicios ofreces a touroperadores, OTAs y otras empresas?',
-            'Háblame de tus carreras de trail running y qué dicen de ti como líder y profesional.',
-            '¿Qué valores guían tu trabajo y tus decisiones profesionales?'
-        ];
-
-        // Elegir hasta 3 aleatorios de los candidatos
-        const shuffled = candidates.sort(() => Math.random() - 0.5);
-        const randomPick = shuffled.slice(0, 3);
-
-        const suggestions = [...fixed, ...randomPick].slice(0, 6);
-        return res.json({ suggestions });
-    } catch (err) {
-        return res.json({ suggestions: ['¿A qué te dedicas actualmente?', '¿Cuáles son tus habilidades?'] });
-    }
-});
+}));
 
 // --- DASHBOARD API (PROTECTED) ---
 
-app.get('/api/dashboard/sessions', requireAuth, async (req, res) => {
-    try {
-        const sessions = await db.getAllSessionsWithMessages();
-        const summary = sessions.map(s => ({
-            sessionId: s.sessionId,
-            createdAt: s.createdAt,
-            updatedAt: s.updatedAt,
-            messageCount: s.messages.length,
-            preview: s.messages.length > 0 ? s.messages[0].content.substring(0, 100) : '(Empty)'
-        }));
-        res.json({ sessions: summary });
-    } catch (err) {
-        res.status(500).json({ error: 'Error inteno' });
-    }
-});
+app.get('/api/dashboard/sessions', requireAuth, asyncHandler(async (req, res) => {
+    const sessions = await db.getAllSessionsWithMessages();
+    const summary = sessions.map(s => ({
+        sessionId: s.sessionId,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+        messageCount: s.messages.length,
+        preview: s.messages.length > 0 ? String(s.messages[0].content || '').substring(0, 100) : '(Empty)'
+    }));
+    res.json({ sessions: summary });
+}));
 
-app.get('/api/dashboard/sessions/:id', requireAuth, async (req, res) => {
-    try {
-        const messages = await db.getMessages(req.params.id);
-        const session = await db.getSession(req.params.id);
-        res.json({ session: { ...session, messages } });
-    } catch (err) {
-        res.status(500).json({ error: 'Error inteno' });
-    }
-});
+app.get('/api/dashboard/sessions/:id', requireAuth, asyncHandler(async (req, res) => {
+    const session = await db.getSession(req.params.id);
+    if (!session) return res.status(404).json({ error: 'Sesión no encontrada' });
+    const messages = await db.getMessages(req.params.id);
+    res.json({ session: { ...session, messages } });
+}));
 
 // Serve Dashboard HTML
 app.get('/dashboard', (req, res) => {
+    res.setHeader('Cache-Control', NO_CACHE_HTML);
     res.sendFile(path.join(staticPath, 'dashboard.html'));
 });
 
@@ -391,7 +405,7 @@ app.use(express.static(staticPath, {
     setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
             // No cachear HTML para asegurar que siempre se carguen las últimas referencias
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Cache-Control', NO_CACHE_HTML);
         } else if (filePath.match(/\.[0-9a-f]{8}\.(js|css)$/)) {
             // Archivos con hash: cachear por 1 año (immutable)
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -401,6 +415,22 @@ app.use(express.static(staticPath, {
         }
     }
 }));
+
+// Rutas de API inexistentes → JSON, no HTML
+app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'No encontrado' });
+});
+
+// Middleware de errores: ninguna excepción debe tumbar el proceso ni filtrar detalles.
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err && (err.status || err.statusCode);
+    if (status === 413) return res.status(413).json({ error: 'Petición demasiado grande' });
+    if (status && status >= 400 && status < 500) return res.status(status).json({ error: 'Petición no válida' });
+    console.error('Error no controlado:', err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+});
 
 // Inicializar embeddings y servidor
 async function initServer() {
@@ -423,6 +453,10 @@ async function initServer() {
     } catch (err) {
         console.error('Error al inicializar servidor:', err.message);
         // Continuar de todas formas
+    }
+
+    if (!OPENAI_API_KEY) {
+        console.warn('⚠ OPENAI_API_KEY no configurada: el chat responderá 503 hasta que se defina.');
     }
 
     app.listen(PORT, HOST, () => console.log(`✓ Servidor iniciado en http://${HOST}:${PORT}`));

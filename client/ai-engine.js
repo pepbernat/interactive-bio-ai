@@ -26,16 +26,4 @@ class AIEngine {
             return "Lo siento, ocurrió un error al contactar al servicio de IA.";
         }
     }
-
-    async getQuestionSuggestions() {
-        try {
-            const res = await fetch('/api/suggestions');
-            if (!res.ok) return ["¿Qué quieres saber sobre mí?", "¿Puedes contarme tu experiencia?"];
-            const data = await res.json();
-            return Array.isArray(data.suggestions) ? data.suggestions : [];
-        } catch (err) {
-            console.warn('No se pudieron cargar sugerencias desde el servidor:', err);
-            return ["¿Quién eres?", "¿Cuáles son tus habilidades técnicas?", "¿Cómo puedo contactarte?"];
-        }
-    }
 }

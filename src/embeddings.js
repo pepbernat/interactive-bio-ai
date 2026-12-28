@@ -1,18 +1,14 @@
 /**
  * Implementación basada en OpenAI Embeddings + cache en disco.
- * Requisitos: variable de entorno `OPENAI_API_KEY`.
- * Política: si no existe la API key o la generación de embeddings falla, el sistema
- * fallará en el inicio (no hay fallback silencioso), para garantizar comportamiento
- * determinista — tal como solicitaste.
+ * Requisitos: variable de entorno `OPENAI_API_KEY` (solo se exige al generar embeddings;
+ * el modo de contexto completo no hace llamadas a la API desde este módulo).
+ * Política: si la generación de embeddings falla no hay fallback silencioso.
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
-if (!OPENAI_API_KEY) {
-  throw new Error('OPENAI_API_KEY no encontrada. Configure la variable de entorno para usar embeddings de OpenAI.');
-}
 
 const EMB_CACHE_FILE = path.join(__dirname, '.embeddings_cache.json');
 let knowledgeChunks = [];
@@ -26,6 +22,9 @@ function sha256(obj) {
 }
 
 async function openaiEmbed(text) {
+  if (!OPENAI_API_KEY) {
+    throw new Error('OPENAI_API_KEY no encontrada. Configure la variable de entorno para usar embeddings de OpenAI.');
+  }
   const url = 'https://api.openai.com/v1/embeddings';
   const body = {
     model: process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-large',
@@ -288,8 +287,9 @@ async function buildContextualSystemPrompt(markdownText, userMessage) {
   }
 
   // Reemplazo de variables en el template
-  prompt = prompt.replace('{{PROFILE_NAME}}', profileName);
-  prompt = prompt.replace('{{CONTEXT_INFO}}', contextInfo);
+  // Función como reemplazo: evita que secuencias como "$&" del contenido se interpreten
+  prompt = prompt.replace('{{PROFILE_NAME}}', () => profileName);
+  prompt = prompt.replace('{{CONTEXT_INFO}}', () => contextInfo);
 
   return prompt;
 }
@@ -310,8 +310,8 @@ function buildFullSystemPrompt(markdownText) {
     prompt = prompt.join('\n');
   }
 
-  prompt = prompt.replace('{{PROFILE_NAME}}', profileName);
-  prompt = prompt.replace('{{CONTEXT_INFO}}', contextInfo);
+  prompt = prompt.replace('{{PROFILE_NAME}}', () => profileName);
+  prompt = prompt.replace('{{CONTEXT_INFO}}', () => contextInfo);
 
   return prompt;
 }
